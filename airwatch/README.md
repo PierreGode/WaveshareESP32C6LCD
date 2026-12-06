@@ -71,6 +71,8 @@ In **LOCK** mode the LED always shows the locked tracker's proximity pulse, even
 
 The lock is released automatically when the locked tracker disappears.
 
+In [MultiWatch](../multiwatch) a short BOOT press switches apps, so there you **hold** BOOT instead: the first hold locks, each further hold steps to the next tracker, and after the last one it returns to AUTO.
+
 ## Proximity
 
 | State | RSSI |
@@ -87,6 +89,23 @@ The bar maps −95 … −40 dBm to 0 … 100 %. Car body panels absorb a lot of
 - Each tracker gets a presence timer the first time it is heard. The timer resets after **90 s** of silence.
 - Trackers in **OWNER NEARBY** state never raise the alert.
 - **Address rotation**: trackers change their Bluetooth address from time to time. Apple Find My tags that are away from their owner keep the same address for many hours, which makes them easy to follow. Samsung and Google tags rotate more often. To bridge a rotation, AirWatch hands the timer over when a tracker goes quiet and a new tracker of the **same type**, with a **similar signal** (±10 dB), appears within 20 s. This is a heuristic.
+
+## microSD card log
+
+With a FAT32 microSD card inserted, AirWatch writes `/airwatch/trk_NNNN.csv` (a new file every boot) and shows a red SD-card icon in the bottom banner. The log is a record of which tags were with you and for how long, which helps if you need to report a tag to the police.
+
+```
+uptime_s,event,type,state,mac,rssi_dbm,present_s,adv_hex
+2.000,new,AirTag,separated,D4:3A:2C:91:0F:7E,-71,0,1EFF4C0012191045…
+62.000,seen,AirTag,separated,D4:3A:2C:91:0F:7E,-69,60,1EFF4C0012191045…
+602.000,following,AirTag,separated,D4:3A:2C:91:0F:7E,-69,600,1EFF4C0012191045…
+```
+
+- `event`: `new`, `rotated` (address changed, timer carried over), `following`, `gone`, plus a `seen` line per active tag every minute.
+- `uptime_s` counts from power-on, because the board has no clock. Note the time when you power it on.
+- `adv_hex` is the tag's raw advertisement, which is useful if a tag is misidentified.
+
+If the card is full or removed, logging stops and the icon disappears. Detection keeps running.
 
 ## Serial log
 

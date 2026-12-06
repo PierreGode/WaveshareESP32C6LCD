@@ -1,12 +1,16 @@
 # Waveshare ESP32-C6 1.47" LCD Projects
 
-**⚡ [Web Flasher](https://pierregode.github.io/WaveshareESP32C6LCD/)**: flash AirWatch, BleWatch or Bandwatch straight from Chrome or Edge, without the Arduino IDE.
+**⚡ [Web Flasher](https://pierregode.github.io/WaveshareESP32C6LCD/)**: flash MultiWatch (all three apps in one), AirWatch, BleWatch or Bandwatch straight from Chrome or Edge, without the Arduino IDE.
 
 This repository contains applications developed for the **Waveshare ESP32-C6 Development Board** equipped with a **1.47" LCD display**.
 
 The projects leverage the ESP32-C6's capabilities (Wi-Fi 6, BLE 5) and the onboard display to create useful monitoring tools.
 
 ## Projects
+
+### ⭐ [MultiWatch](./multiwatch): all three in one
+AirWatch, BleWatch and Bandwatch in a single firmware. **BOOT** = next app, **double-tap RESET** = previous app, and it starts in the app you used last. With a microSD card, AirWatch and BleWatch write CSV logs and Bandwatch writes Wireshark `.pcap` captures.
+- 👉 [Read more](./multiwatch/README.md)
 
 ### 1. [Bandwatch](./bandwatch)
 A Wi-Fi activity monitor that observes 802.11 traffic.
@@ -45,9 +49,11 @@ tools/build_firmware.sh airwatch   # just one
 
 This needs `arduino-cli` with the esp32 core 3.x plus the `lvgl` (9.x) and `Adafruit NeoPixel` libraries. The script uses each sketch's own `lv_conf.h` and writes the binaries and `manifest.json` that the flasher page uses.
 
+**Shared code:** `common/SdLogger.*` (microSD logging) and the app sources used by MultiWatch are copied into the sketch folders, because the Arduino IDE only compiles files inside a sketch's folder. Edit the originals, then run `tools/sync_shared.sh`. The build script runs it for you.
+
 ## Getting Started
 
-Each project folder (`bandwatch`, `blewatch` and `airwatch`) contains its own source code and references a local `README.md` for specific operating instructions.
+Each project folder (`multiwatch`, `airwatch`, `blewatch` and `bandwatch`) contains its own source code and references a local `README.md` for specific operating instructions.
 
 ### 1. Prerequisites (Arduino IDE)
 

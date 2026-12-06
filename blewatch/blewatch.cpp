@@ -4,6 +4,7 @@
 #include <lvgl.h>
 #include <Adafruit_NeoPixel.h>
 #include <string>
+#include "SdLogger.h"
 
 #if __has_include(<NimBLEDevice.h>)
   #include <NimBLEDevice.h>
@@ -55,6 +56,7 @@ struct DeviceSlot {
   int8_t lastRssi = -127;
   char name[32] = {0};
   bool used = false;
+  bool logged = false;  // first sighting written to the SD log
 };
 
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -219,6 +221,8 @@ void noteDeviceSeen(const uint8_t mac[6], int rssi, const char* name) {
   // Find existing
   int freeIdx = -1;
   int matchIdx = -1;
+  int stalestIdx = -1;
+  uint32_t stalestAge = 0;
   for (int i = 0; i < kMaxDevices; i++) {
     if (!g_devices[i].used) {
       if (freeIdx < 0) freeIdx = i;
@@ -229,10 +233,26 @@ void noteDeviceSeen(const uint8_t mac[6], int rssi, const char* name) {
       matchIdx = i;
       break;
     }
+    const uint32_t age = nowMs - g_devices[i].lastSeenMs;
+    if (age > stalestAge) {
+      stalestAge = age;
+      stalestIdx = i;
+    }
+  }
+
+  // Table full: reuse the stalest slot once it has dropped out of the active
+  // window. (BLE devices rotate their addresses, so without this the table
+  // fills up and new devices are no longer seen.)
+  if (matchIdx < 0 && freeIdx < 0 && stalestIdx >= 0 && stalestAge > kDeviceStaleMs) {
+    freeIdx = stalestIdx;
   }
 
   const int idx = (matchIdx >= 0) ? matchIdx : freeIdx;
   if (idx >= 0) {
+    if (idx != matchIdx) {
+      g_devices[idx].name[0] = '\0';
+      g_devices[idx].logged = false;
+    }
     memcpy(g_devices[idx].mac, mac, 6);
     g_devices[idx].lastSeenMs = nowMs;
     g_devices[idx].lastRssi = static_cast<int8_t>(rssi);
@@ -409,6 +429,53 @@ void bleTask(void* param) {
 
 #endif
 
+// SD card log: one CSV per boot in /blewatch/. Times are seconds since boot.
+sdlog::Writer g_log;
+lv_obj_t* g_sdIcon = nullptr;
+bool g_vcheckLogged = false;  // VERY CLOSE check result logged for the current device
+
+void logNewDevices(uint32_t nowMs) {
+  if (!g_log.active()) return;
+  struct Entry { uint8_t mac[6]; int8_t rssi; char name[32]; };
+  Entry batch[8];
+  int n = 0;
+  portENTER_CRITICAL(&g_mux);
+  for (int i = 0; i < kMaxDevices && n < 8; i++) {
+    DeviceSlot& d = g_devices[i];
+    if (!d.used || d.logged) continue;
+    d.logged = true;
+    memcpy(batch[n].mac, d.mac, 6);
+    batch[n].rssi = d.lastRssi;
+    memcpy(batch[n].name, d.name, sizeof(batch[n].name));
+    n++;
+  }
+  portEXIT_CRITICAL(&g_mux);
+
+  for (int i = 0; i < n; i++) {
+    char mac[18];
+    formatMac(batch[i].mac, mac, sizeof(mac));
+    for (char* c = batch[i].name; *c; c++) {
+      if (*c == ',' || *c == '\n' || *c == '\r') *c = ' ';
+    }
+    g_log.printf("%lu.%03lu,seen,%s,%d,%s,%s\n", (unsigned long)(nowMs / 1000), (unsigned long)(nowMs % 1000),
+                 mac, batch[i].rssi, batch[i].name, isOuiPotentiallyVulnerable(batch[i].mac) ? "flagged" : "ok");
+  }
+  g_log.flushIfDue(nowMs);
+}
+
+void logVulnCheck(uint32_t nowMs, const uint8_t mac[6], int rssi, const char* name, bool flagged) {
+  if (!g_log.active()) return;
+  char macStr[18], nameBuf[32];
+  formatMac(mac, macStr, sizeof(macStr));
+  strncpy(nameBuf, name ? name : "", sizeof(nameBuf) - 1);
+  nameBuf[sizeof(nameBuf) - 1] = '\0';
+  for (char* c = nameBuf; *c; c++) {
+    if (*c == ',' || *c == '\n' || *c == '\r') *c = ' ';
+  }
+  g_log.printf("%lu.%03lu,vcheck,%s,%d,%s,%s\n", (unsigned long)(nowMs / 1000), (unsigned long)(nowMs % 1000),
+               macStr, rssi, nameBuf, flagged ? "flagged" : "ok");
+}
+
 lv_obj_t* makeLabel(lv_obj_t* parent, const char* txt, lv_color_t color, const lv_font_t* font = nullptr) {
   lv_obj_t* lbl = lv_label_create(parent);
   lv_label_set_text(lbl, txt);
@@ -434,6 +501,11 @@ void buildUi() {
 
   g_title = makeLabel(header, "BLEwatch", lv_color_hex(0xFFFFFF), &lv_font_montserrat_14);
   lv_obj_align(g_title, LV_ALIGN_LEFT_MID, 4, 0);
+
+  // Red SD-card icon while logging to the card.
+  g_sdIcon = makeLabel(header, LV_SYMBOL_SD_CARD, lv_color_hex(0xFF3B30), &lv_font_montserrat_14);
+  lv_obj_align(g_sdIcon, LV_ALIGN_RIGHT_MID, -4, 0);
+  lv_obj_add_flag(g_sdIcon, LV_OBJ_FLAG_HIDDEN);
 
   // Big count panel
   lv_obj_t* panel = lv_obj_create(g_root);
@@ -494,6 +566,10 @@ void updateLedAndUi() {
   uint8_t bestMac[6] = {0};
   const int count = countActiveDevicesAndBest(&bestRssi, bestName, sizeof(bestName), bestMac);
 
+  logNewDevices(millis());
+  if (g_log.active()) lv_obj_clear_flag(g_sdIcon, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(g_sdIcon, LV_OBJ_FLAG_HIDDEN);
+
   // UI text
   char buf[64];
   snprintf(buf, sizeof(buf), "%d", count);
@@ -543,6 +619,7 @@ void updateLedAndUi() {
       memcpy(g_veryCloseMac, bestMac, 6);
       g_veryCloseStartMs = nowMs;
       g_safeBlinkTriggered = false;  // Reset blink for new device.
+      g_vcheckLogged = false;
     }
     const uint32_t dwellMs = nowMs - g_veryCloseStartMs;
 
@@ -550,6 +627,10 @@ void updateLedAndUi() {
     bool showVulnWarning = false;
     if (dwellMs >= kVulnCheckDwellMs) {
       showVulnWarning = isOuiPotentiallyVulnerable(bestMac);
+      if (!g_vcheckLogged) {
+        g_vcheckLogged = true;
+        logVulnCheck(nowMs, bestMac, bestRssi, bestName, showVulnWarning);
+      }
     }
 
     // Build display string (name or MAC).
@@ -652,6 +733,8 @@ void Blewatch_Init(void) {
   g_rgb.show();
 
   buildUi();
+
+  g_log.open("blewatch", "ble_", "csv", "uptime_s,event,mac,rssi_dbm,name,vendor\n");
 
   // Start BLE scan task
   xTaskCreatePinnedToCore(

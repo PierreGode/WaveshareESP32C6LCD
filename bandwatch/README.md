@@ -44,6 +44,17 @@ Bandwatch is a Wi‑Fi **activity** meter for the ESP32‑C6 + 1.47" LCD. It obs
 - Add multiple active clients on the same channel; top‑3 should reshuffle to include that channel.
 - In a quiet environment, scores should stay low and stable after smoothing.
 
+## microSD packet capture
+
+With a FAT32 microSD card inserted, Bandwatch saves the frames it sees to `/bandwatch/capNNNN.pcap` (a new file every boot, and a new file after 64 MB). A red SD-card icon in the header means it is capturing. The files open in **Wireshark**, with the channel and RSSI of every frame in the radiotap header.
+
+- The first **256 bytes** of each frame are kept, which covers headers, beacons and probe requests. The real frame length is recorded.
+- Frames go through a 40 KB RAM buffer. If the card cannot keep up, frames are dropped and counted, and the serial log reports captured and dropped frames every 10 s.
+- Timestamps count from power-on (the board has no clock).
+- If the card is full or removed, capturing stops and the icon disappears. The meter keeps running.
+
+Only capture traffic you are allowed to capture.
+
 ## Build / flash (Arduino IDE)
 
 1. Select the **ESP32-C6** board profile.

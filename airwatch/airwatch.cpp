@@ -15,6 +15,15 @@
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <BLEAdvertisedDevice.h>
+#include "SdLogger.h"
+
+// Built as part of MultiWatch (all apps in one firmware)? There, a short BOOT
+// press switches apps, so tag locking moves to a long press.
+#if __has_include("multiwatch.h")
+#define AIRWATCH_IN_MULTIWATCH 1
+#else
+#define AIRWATCH_IN_MULTIWATCH 0
+#endif
 
 namespace {
 
@@ -56,7 +65,8 @@ constexpr int kRgbPin = 8;
 constexpr int kRgbCount = 1;
 constexpr uint16_t kNeoPixelType = NEO_RGB + NEO_KHZ800;
 
-// BOOT button: short press = lock / next tracker, long press = back to AUTO.
+// BOOT button. Standalone: short press = lock / next tracker, long press = AUTO.
+// In MultiWatch: hold = lock / next tracker / back to AUTO.
 constexpr int kBootPin = 9;
 constexpr uint32_t kLongPressMs = 800;
 
@@ -74,9 +84,13 @@ constexpr float kMaxPulseHz = 3.0f;
 // when that one is this much stronger (stops the display from flickering).
 constexpr int kStickyRssiMarginDb = 6;
 
+// SD card: every active tracker also gets a "seen" line this often (timeline).
+constexpr uint32_t kSeenLogEveryMs = 60000;
+
 constexpr int kMaxTrackers = 64;
 constexpr int kListRows = 4;
-constexpr int kMaxEvents = 8;
+constexpr int kMaxEvents = 24;
+constexpr int kMaxAdvLen = 31;  // legacy advertisement payload
 
 constexpr float kPi = 3.14159265358979323846f;
 
@@ -125,6 +139,9 @@ struct TrackerSlot {
   bool alerted;          // FOLLOWING already printed
   bool rotationChecked;  // handover already evaluated for the current quiet period
   bool following;        // computed by maintenance pass
+  uint32_t lastLoggedMs; // last SD "seen" line
+  uint8_t advLen;
+  uint8_t adv[kMaxAdvLen];  // latest raw advertisement (logged to SD)
 };
 
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -288,7 +305,8 @@ bool parseMac(const String& s, uint8_t mac[6]) {
   return true;
 }
 
-void noteTrackerSeen(const uint8_t mac[6], int rssi, uint8_t type, uint8_t state) {
+void noteTrackerSeen(const uint8_t mac[6], int rssi, uint8_t type, uint8_t state,
+                     const uint8_t* adv, size_t advLen) {
   portENTER_CRITICAL(&g_mux);
   const uint32_t now = millis();
 
@@ -332,6 +350,8 @@ void noteTrackerSeen(const uint8_t mac[6], int rssi, uint8_t type, uint8_t state
     s.type = type;
     s.state = state;
     s.rotationChecked = false;
+    s.advLen = static_cast<uint8_t>(advLen > kMaxAdvLen ? kMaxAdvLen : advLen);
+    memcpy(s.adv, adv, s.advLen);
   }
 
   portEXIT_CRITICAL(&g_mux);
@@ -348,7 +368,7 @@ class AdvCallbacks : public BLEAdvertisedDeviceCallbacks {
 
     uint8_t mac[6];
     if (!parseMac(dev.getAddress().toString(), mac)) return;
-    noteTrackerSeen(mac, dev.getRSSI(), type, state);
+    noteTrackerSeen(mac, dev.getRSSI(), type, state, payload, len);
   }
 };
 
@@ -376,16 +396,18 @@ void bleTask(void* param) {
 // ---------------------------------------------------------------------------
 
 struct LogEvent {
-  char kind;  // '+' new, '~' address rotated, '!' following, '-' gone
+  char kind;  // '+' new, '~' address rotated, '!' following, '-' gone, '.' periodic seen
   uint8_t type;
   uint8_t state;
   uint8_t mac[6];
   int16_t rssi;
   uint32_t presentMs;
+  uint8_t advLen;
+  uint8_t adv[kMaxAdvLen];
 };
 
-void pushEvent(LogEvent* ev, int* nev, char kind, const TrackerSlot& s, uint32_t now) {
-  if (*nev >= kMaxEvents) return;
+bool pushEvent(LogEvent* ev, int* nev, char kind, const TrackerSlot& s, uint32_t now) {
+  if (*nev >= kMaxEvents) return false;
   LogEvent& e = ev[(*nev)++];
   e.kind = kind;
   e.type = s.type;
@@ -393,6 +415,9 @@ void pushEvent(LogEvent* ev, int* nev, char kind, const TrackerSlot& s, uint32_t
   memcpy(e.mac, s.mac, 6);
   e.rssi = s.rssiAvg;
   e.presentMs = now - s.firstSeenMs;
+  e.advLen = s.advLen;
+  memcpy(e.adv, s.adv, s.advLen);
+  return true;
 }
 
 int findRotationHeir(int oldIdx, uint32_t now) {
@@ -446,15 +471,20 @@ void maintainLocked(uint32_t now, LogEvent* ev, int* nev) {
     }
 
     if (!s.logged) {
-      s.logged = true;
-      pushEvent(ev, nev, '+', s, now);
+      if (pushEvent(ev, nev, '+', s, now)) {
+        s.logged = true;
+        s.lastLoggedMs = now;
+      }
     }
 
     const bool active = quiet <= kActiveMs;
+    if (active && s.logged && (now - s.lastLoggedMs) >= kSeenLogEveryMs) {
+      if (pushEvent(ev, nev, '.', s, now)) s.lastLoggedMs = now;
+    }
     s.following = active && s.state != kStateOwnerNearby && (now - s.firstSeenMs) >= kFollowAlertMs;
     if (s.following && !s.alerted) {
       s.alerted = true;
-      pushEvent(ev, nev, '!', s, now);
+      if (!pushEvent(ev, nev, '!', s, now)) s.alerted = false;  // retry next tick
     }
   }
 }
@@ -494,6 +524,7 @@ void formatAgeShort(uint32_t ms, char* out, size_t len) {
 void printEvents(const LogEvent* ev, int nev) {
   for (int i = 0; i < nev; i++) {
     const LogEvent& e = ev[i];
+    if (e.kind == '.') continue;  // periodic lines go to the SD card only
     char mac[18], dur[16];
     formatMac(e.mac, mac, sizeof(mac));
     formatDuration(e.presentMs, dur, sizeof(dur));
@@ -507,6 +538,33 @@ void printEvents(const LogEvent* ev, int nev) {
     Serial.printf("[airwatch] %s %-10s %-12s %s %4d dBm  present %s\n",
                   what, kTypeName[e.type], stateText(e.state), mac, e.rssi, dur);
   }
+}
+
+// SD card log: one CSV per boot in /airwatch/. Times are seconds since boot
+// (the board has no clock).
+sdlog::Writer g_log;
+
+void logEvents(const LogEvent* ev, int nev, uint32_t now) {
+  if (!g_log.active()) return;
+  for (int i = 0; i < nev; i++) {
+    const LogEvent& e = ev[i];
+    const char* what = "seen";
+    switch (e.kind) {
+      case '+': what = "new"; break;
+      case '~': what = "rotated"; break;
+      case '!': what = "following"; break;
+      case '-': what = "gone"; break;
+    }
+    char mac[18], hex[kMaxAdvLen * 2 + 1];
+    formatMac(e.mac, mac, sizeof(mac));
+    for (int k = 0; k < e.advLen; k++) snprintf(&hex[k * 2], 3, "%02X", e.adv[k]);
+    hex[e.advLen * 2] = '\0';
+    g_log.printf("%lu.%03lu,%s,%s,%s,%s,%d,%lu,%s\n",
+                 (unsigned long)(now / 1000), (unsigned long)(now % 1000), what,
+                 kTypeName[e.type], stateText(e.state), mac, e.rssi,
+                 (unsigned long)(e.presentMs / 1000), hex);
+  }
+  g_log.flushIfDue(now);
 }
 
 // ---------------------------------------------------------------------------
@@ -622,6 +680,7 @@ lv_obj_t* g_rowRssi[kListRows] = {nullptr};
 lv_obj_t* g_rowAge[kListRows] = {nullptr};
 lv_obj_t* g_banner = nullptr;
 lv_obj_t* g_bannerLabel = nullptr;
+lv_obj_t* g_sdIcon = nullptr;
 
 // Only touch LVGL when something changed, so idle frames cost nothing.
 void setText(lv_obj_t* lbl, const char* txt) {
@@ -744,7 +803,10 @@ void buildUi() {
   lv_obj_set_style_pad_all(g_banner, 2, 0);
   lv_obj_set_style_radius(g_banner, 6, 0);
   g_bannerLabel = makeLabel(g_banner, "scanning", kColDim, &lv_font_montserrat_14);
-  lv_obj_align(g_bannerLabel, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_align(g_bannerLabel, LV_ALIGN_CENTER, 6, 0);
+  g_sdIcon = makeLabel(g_banner, LV_SYMBOL_SD_CARD, kColRed, &lv_font_montserrat_14);
+  lv_obj_align(g_sdIcon, LV_ALIGN_LEFT_MID, 4, 0);
+  lv_obj_add_flag(g_sdIcon, LV_OBJ_FLAG_HIDDEN);
 }
 
 // ---------------------------------------------------------------------------
@@ -805,6 +867,7 @@ void uiTick() {
   portEXIT_CRITICAL(&g_mux);
 
   printEvents(ev, nev);
+  logEvents(ev, nev, now);
 
   // 2) Active trackers, ranked: following > separated > unknown > owner nearby, then RSSI.
   int m = 0, sepCount = 0, followCount = 0;
@@ -844,6 +907,14 @@ void uiTick() {
   }
 
   const ButtonEvent btn = pollButton(now);
+#if AIRWATCH_IN_MULTIWATCH
+  // Short press belongs to MultiWatch (next app). Hold: lock -> next -> ... -> AUTO.
+  if (btn == kBtnLong && m > 0) {
+    if (!g_locked) g_locked = true;
+    else if (focusPos + 1 < m) focusPos++;
+    else g_locked = false;
+  }
+#else
   if (btn == kBtnLong) {
     g_locked = false;
   } else if (btn == kBtnShort && m > 0) {
@@ -853,6 +924,7 @@ void uiTick() {
       focusPos = (focusPos + 1) % m;  // next tracker
     }
   }
+#endif
 
   if (focusPos >= 0) memcpy(g_focusMac, g_snap[g_order[focusPos]].mac, 6);
   else memset(g_focusMac, 0, 6);
@@ -927,7 +999,7 @@ void uiTick() {
     setBannerColor(flash ? 0xB00020 : 0x4A0010);
     setTextColor(g_bannerLabel, kColText);
   } else if (g_locked) {
-    setText(g_bannerLabel, "hold BOOT = auto");
+    setText(g_bannerLabel, AIRWATCH_IN_MULTIWATCH ? "hold BOOT = next" : "hold BOOT = auto");
     setBannerColor(kColPanel);
     setTextColor(g_bannerLabel, kColYellow);
   } else if (m == 0) {
@@ -936,9 +1008,16 @@ void uiTick() {
     setBannerColor(kColPanel);
     setTextColor(g_bannerLabel, kColDim);
   } else {
-    setText(g_bannerLabel, "BOOT = lock / next");
+    setText(g_bannerLabel, AIRWATCH_IN_MULTIWATCH ? "hold BOOT = lock" : "BOOT = lock / next");
     setBannerColor(kColPanel);
     setTextColor(g_bannerLabel, kColDim);
+  }
+
+  if (g_log.active()) {
+    lv_obj_remove_flag(g_sdIcon, LV_OBJ_FLAG_HIDDEN);
+    setTextColor(g_sdIcon, followCount > 0 ? kColText : kColRed);  // stay visible on the red alert banner
+  } else {
+    lv_obj_add_flag(g_sdIcon, LV_OBJ_FLAG_HIDDEN);
   }
 
   // 5) LED.
@@ -993,6 +1072,8 @@ void Airwatch_Init(void) {
   g_rgb.show();
 
   buildUi();
+
+  g_log.open("airwatch", "trk_", "csv", "uptime_s,event,type,state,mac,rssi_dbm,present_s,adv_hex\n");
 
   xTaskCreatePinnedToCore(bleTask, "ble_scan", 4096, nullptr, 1, nullptr, 0);
 

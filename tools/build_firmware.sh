@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the sketches and refreshes the web-flasher files in firmware/<project>/.
 #
-#   tools/build_firmware.sh                 # all projects
+#   tools/build_firmware.sh                 # all projects (incl. multiwatch)
 #   tools/build_firmware.sh airwatch        # just one
 #
 # Needs arduino-cli with the esp32 core (3.x) and the libraries "lvgl" (9.x)
@@ -14,7 +14,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # DIO flash mode works on every flash chip (QIO does not).
 FQBN="${FQBN:-esp32:esp32:esp32c6:CDCOnBoot=cdc,FlashMode=dio}"
 PROJECTS=("$@")
-[ ${#PROJECTS[@]} -eq 0 ] && PROJECTS=(airwatch blewatch bandwatch)
+[ ${#PROJECTS[@]} -eq 0 ] && PROJECTS=(multiwatch airwatch blewatch bandwatch)
+
+"$ROOT/tools/sync_shared.sh"
 
 VERSION="$(date -u +%Y.%m.%d)-$(git -C "$ROOT" rev-parse --short HEAD)"
 if [ -n "$(git -C "$ROOT" status --porcelain -- "${PROJECTS[@]/#/$ROOT/}")" ]; then
@@ -25,14 +27,16 @@ CORE_DIR="$(arduino-cli config get directories.data)/packages/esp32/hardware/esp
 BOOT_APP0="$(find "$CORE_DIR" -path '*tools/partitions/boot_app0.bin' | sort -V | tail -1)"
 [ -f "$BOOT_APP0" ] || { echo "boot_app0.bin not found under $CORE_DIR" >&2; exit 1; }
 
-declare -A NAMES=([airwatch]="AirWatch" [blewatch]="BleWatch" [bandwatch]="Bandwatch")
+declare -A NAMES=([multiwatch]="MultiWatch" [airwatch]="AirWatch" [blewatch]="BleWatch" [bandwatch]="Bandwatch")
+# MultiWatch holds all three apps and needs the 2 MB app partition.
+declare -A EXTRA_OPTS=([multiwatch]=",PartitionScheme=no_fs")
 
 for p in "${PROJECTS[@]}"; do
   [ -f "$ROOT/$p/$p.ino" ] || { echo "unknown project: $p" >&2; exit 1; }
   echo "=== $p ($VERSION)"
   build="$(mktemp -d)"
   extra="-DLV_CONF_INCLUDE_SIMPLE -I$ROOT/$p"
-  arduino-cli compile --fqbn "$FQBN" --build-path "$build" \
+  arduino-cli compile --fqbn "$FQBN${EXTRA_OPTS[$p]:-}" --build-path "$build" \
     --build-property "compiler.c.extra_flags=$extra" \
     --build-property "compiler.cpp.extra_flags=$extra" \
     "$ROOT/$p" | tail -2
