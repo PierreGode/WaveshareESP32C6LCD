@@ -1,5 +1,7 @@
 # Waveshare ESP32-C6 1.47" LCD Projects
 
+**⚡ [Web Flasher](https://pierregode.github.io/WaveshareESP32C6LCD/)**: flash AirWatch, BleWatch or Bandwatch straight from Chrome or Edge, without the Arduino IDE.
+
 This repository contains applications developed for the **Waveshare ESP32-C6 Development Board** equipped with a **1.47" LCD display**.
 
 The projects leverage the ESP32-C6's capabilities (Wi-Fi 6, BLE 5) and the onboard display to create useful monitoring tools.
