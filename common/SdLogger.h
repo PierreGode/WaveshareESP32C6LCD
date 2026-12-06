@@ -1,10 +1,11 @@
 #pragma once
-// Shared micro-SD logging for the Waveshare ESP32-C6 1.47" LCD.
+// Shared micro-SD logging for the Waveshare ESP32-C6 / ESP32-S3 1.47" LCD.
 //
-// The TF slot sits on the LCD's SPI bus (CS = GPIO4). The display driver
-// toggles its own chip-select per transfer, so the bus can be shared, but all
-// file I/O must happen on the task that drives the LCD (the Arduino loop /
-// LVGL timers). Never write from BLE or Wi-Fi callbacks.
+// On the C6 the TF slot sits on the LCD's SPI bus (pins in Board.h). The
+// display driver toggles its own chip-select per transfer, so the bus can be
+// shared, but all file I/O must happen on the task that drives the LCD (the
+// Arduino loop / LVGL timers). Never write from BLE or Wi-Fi callbacks. The S3
+// gives the slot its own bus; the same rule keeps the code the same for both.
 //
 // Canonical copy lives in common/; tools/sync_shared.sh copies it into each sketch.
 

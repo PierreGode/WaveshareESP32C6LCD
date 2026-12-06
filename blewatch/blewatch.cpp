@@ -4,6 +4,7 @@
 #include <lvgl.h>
 #include <Adafruit_NeoPixel.h>
 #include <string>
+#include "Board.h"
 #include "SdLogger.h"
 
 #if __has_include(<NimBLEDevice.h>)
@@ -28,7 +29,7 @@ constexpr uint16_t kBleScanWindow = 16;
 constexpr uint32_t kBleScanLoopDelayMs = 5;
 
 // LED (WS2812) config (matches Bandwatch defaults)
-constexpr int kRgbPin = 8;
+constexpr int kRgbPin = BOARD_RGB_PIN;
 constexpr int kRgbCount = 1;
 constexpr uint16_t kNeoPixelType = NEO_RGB + NEO_KHZ800;
 

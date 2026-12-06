@@ -1,4 +1,4 @@
-# Waveshare ESP32-C6 1.47" LCD — MultiWatch
+# Waveshare ESP32-C6 / S3 1.47" LCD — MultiWatch
 
 **AirWatch, BleWatch and Bandwatch in one firmware.** Flash it once and switch between the apps with the board's two buttons.
 
@@ -40,7 +40,7 @@ If the card is full or removed, logging stops and the icon disappears. The app k
 
 ## Build (Arduino IDE)
 
-1. Select **ESP32C6 Dev Module**, then **Tools → Partition Scheme → "No FS 4MB (2MB APP x2)"**. The three apps together are about 1.6 MB and do not fit the default 1.2 MB app partition.
+1. ESP32-C6-LCD-1.47: select **ESP32C6 Dev Module**, then **Tools → Partition Scheme → "No FS 4MB (2MB APP x2)"**. The three apps together are about 1.6 MB and do not fit the default 1.2 MB app partition. ESP32-S3-LCD-1.47: select **ESP32S3 Dev Module** with the settings in the [top-level README](../README.md); its 3 MB app partition has room to spare.
 2. Optional: **Tools → USB CDC On Boot → Enabled** to see the serial log over USB.
 3. Install **lvgl 9.x** and **Adafruit NeoPixel**, open `multiwatch.ino` and upload.
 

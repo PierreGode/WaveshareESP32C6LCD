@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include <lvgl.h>
+#include "Board.h"
 #include "SdLogger.h"
 #include "airwatch.h"
 #include "blewatch.h"
@@ -10,7 +11,7 @@
 
 namespace {
 
-constexpr int kBootPin = 9;
+constexpr int kBootPin = BOARD_BOOT_PIN;
 
 // Presses shorter than this switch app; longer holds belong to the app
 // (AirWatch uses a hold to lock onto a tag).

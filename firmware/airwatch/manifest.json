@@ -1,15 +1,24 @@
 {
   "name": "AirWatch",
-  "version": "2026.12.06-5e50911",
+  "version": "2026.12.06-66a2d30",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-C6",
       "parts": [
-        { "path": "bootloader.bin", "offset": 0 },
-        { "path": "partitions.bin", "offset": 32768 },
-        { "path": "boot_app0.bin", "offset": 57344 },
-        { "path": "airwatch.bin", "offset": 65536 }
+        { "path": "esp32c6/bootloader.bin", "offset": 0 },
+        { "path": "esp32c6/partitions.bin", "offset": 32768 },
+        { "path": "esp32c6/boot_app0.bin", "offset": 57344 },
+        { "path": "esp32c6/airwatch.bin", "offset": 65536 }
+      ]
+    },
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        { "path": "esp32s3/bootloader.bin", "offset": 0 },
+        { "path": "esp32s3/partitions.bin", "offset": 32768 },
+        { "path": "esp32s3/boot_app0.bin", "offset": 57344 },
+        { "path": "esp32s3/airwatch.bin", "offset": 65536 }
       ]
     }
   ]
