@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32-C6 LCD Web Flasher</title>
+  <meta name="description" content="Flash AirWatch, BleWatch and Bandwatch onto the Waveshare ESP32-C6 1.47 inch LCD straight from the browser.">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #061322;
+      --panel: #0a2238;
+      --panel-2: #0d2a45;
+      --line: #17395a;
+      --text: #e8f1fa;
+      --dim: #8a99a8;
+      --yellow: #ffd000;
+      --cyan: #8be9fd;
+      --orange: #ff8c1a;
+      --red: #ff3b30;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    }
+    a { color: var(--cyan); }
+    a:hover { color: #fff; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+    header.top {
+      border-bottom: 1px solid var(--line);
+      background: rgba(10, 34, 56, .6);
+    }
+    header.top .wrap {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 56px;
+    }
+    .brand { font-weight: 700; letter-spacing: .2px; white-space: nowrap; }
+    .brand span { color: var(--yellow); }
+    .gh { font-size: 14px; text-decoration: none; color: var(--dim); white-space: nowrap; }
+    .gh:hover { color: var(--text); }
+
+    .hero { padding: 48px 0 28px; }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4.2vw, 42px);
+      line-height: 1.15;
+      letter-spacing: -.5px;
+    }
+    .hero p { margin: 0; max-width: 680px; color: #c3d2e0; font-size: 18px; }
+    .needs {
+      display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 22px 0 0; padding: 0; list-style: none;
+    }
+    .needs li {
+      font-size: 14px; color: var(--dim);
+      background: var(--panel); border: 1px solid var(--line);
+      padding: 5px 12px; border-radius: 999px;
+    }
+    .needs li b { color: var(--text); font-weight: 600; }
+
+    .notice {
+      display: none;
+      margin: 22px 0 0; padding: 14px 16px;
+      border: 1px solid #7a3b00; background: #2a1600; color: #ffd8a8;
+      border-radius: 10px; font-size: 15px;
+    }
+    .notice.show { display: block; }
+
+    .grid {
+      display: grid; gap: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      padding: 20px 0 8px;
+    }
+    .card {
+      display: flex; flex-direction: column;
+      background: var(--panel); border: 1px solid var(--line);
+      border-radius: var(--radius); overflow: hidden;
+    }
+    .shot {
+      display: flex; justify-content: center;
+      padding: 26px 0 22px;
+      background: radial-gradient(120% 90% at 50% 0%, #12385c 0%, var(--panel-2) 55%, var(--panel) 100%);
+      border-bottom: 1px solid var(--line);
+    }
+    .device {
+      padding: 10px 8px 14px;
+      background: #111;
+      border-radius: 16px;
+      box-shadow: 0 0 0 1px #2a2a2a, 0 14px 30px rgba(0, 0, 0, .45);
+    }
+    .device img { display: block; width: 172px; height: 320px; border-radius: 3px; }
+    .body { display: flex; flex-direction: column; flex: 1; padding: 20px 22px 22px; }
+    .title { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+    .title h2 { margin: 0; font-size: 22px; }
+    .tag {
+      font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase;
+      color: #1a1200; background: var(--yellow); padding: 2px 8px; border-radius: 6px;
+    }
+    .lede { margin: 0 0 12px; color: #c3d2e0; }
+    .card ul { margin: 0 0 16px; padding-left: 18px; color: var(--dim); font-size: 15px; }
+    .card ul li { margin: 3px 0; }
+    .card ul b { color: var(--text); font-weight: 600; }
+    .meta { margin: auto 0 14px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+    .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .btn {
+      appearance: none; border: 0; cursor: pointer;
+      font: inherit; font-weight: 700; font-size: 16px;
+      color: #1a1200; background: var(--yellow);
+      padding: 11px 28px; border-radius: 10px;
+      transition: transform .06s ease, filter .15s ease;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:active { transform: translateY(1px); }
+    .btn:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+    .unsupported { font-size: 14px; color: #ffd8a8; }
+    .more { font-size: 15px; }
+
+    section.how { padding: 36px 0 12px; }
+    section.how h2 { font-size: 24px; margin: 0 0 16px; }
+    .steps {
+      counter-reset: step; list-style: none; padding: 0; margin: 0;
+      display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    }
+    .steps li {
+      counter-increment: step; position: relative;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+      padding: 16px 16px 16px 58px; color: #c3d2e0;
+    }
+    .steps li::before {
+      content: counter(step); position: absolute; left: 16px; top: 15px;
+      width: 28px; height: 28px; border-radius: 50%;
+      display: grid; place-items: center;
+      font-weight: 700; color: #1a1200; background: var(--cyan);
+    }
+    .steps b { color: var(--text); }
+
+    .trouble {
+      margin: 20px 0 0; padding: 18px 20px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    }
+    .trouble h3 { margin: 0 0 8px; font-size: 17px; }
+    .trouble ul { margin: 0; padding-left: 18px; color: #c3d2e0; }
+    .trouble li { margin: 5px 0; }
+    code {
+      font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: #04101d; border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px;
+    }
+
+    footer {
+      margin-top: 40px; padding: 22px 0 36px;
+      border-top: 1px solid var(--line); color: var(--dim); font-size: 14px;
+    }
+    footer p { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand">ESP32-C6 LCD <span>Web Flasher</span></div>
+      <a class="gh" href="https://github.com/PierreGode/WaveshareESP32C6LCD">GitHub &rarr;</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Flash your Waveshare ESP32&#8209;C6 1.47&Prime; LCD</h1>
+      <p>Pick a firmware, plug the board in over USB&#8209;C and click <b>Install</b>. Everything runs in the browser, so you don't need the Arduino IDE.</p>
+      <ul class="needs">
+        <li><b>Chrome</b> or <b>Edge</b> on a computer</li>
+        <li>USB&#8209;C <b>data</b> cable</li>
+        <li>Waveshare <b>ESP32&#8209;C6&#8209;LCD&#8209;1.47</b></li>
+      </ul>
+      <div class="notice" id="no-serial">
+        This browser can't talk to USB serial devices, so the Install buttons won't work here.
+        Open this page in <b>Chrome</b> or <b>Edge</b> on a Windows, macOS, Linux or ChromeOS computer.
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Firmware">
+      <article class="card">
+        <div class="shot"><div class="device"><img src="assets/airwatch.png" alt="AirWatch screen showing an AirTag flagged as FOLLOWING" width="172" height="320"></div></div>
+        <div class="body">
+          <div class="title"><h2>AirWatch</h2><span class="tag">Beta</span></div>
+          <p class="lede">Finds hidden tracker tags, such as the ones thieves plant on cars.</p>
+          <ul>
+            <li><b>AirTag</b> &amp; Find My tags, <b>SmartTag</b>, <b>Tile</b>, <b>Chipolo</b>, <b>Google Find Hub</b> tags, <b>Pebblebee</b></li>
+            <li>Shows if a tag is <b>separated</b> from its owner</li>
+            <li>Proximity bar + LED pulse to hunt it down</li>
+            <li><b>FOLLOWING</b> alert when a tag stays with you for 10&nbsp;min</li>
+          </ul>
+          <p class="meta" data-manifest="firmware/airwatch/manifest.json">&nbsp;</p>
+          <div class="actions">
+            <esp-web-install-button manifest="firmware/airwatch/manifest.json">
+              <button slot="activate" class="btn">Install</button>
+              <span slot="unsupported" class="unsupported">Needs Chrome or Edge</span>
+              <span slot="not-allowed" class="unsupported">Needs HTTPS</span>
+            </esp-web-install-button>
+            <a class="more" href="https://github.com/PierreGode/WaveshareESP32C6LCD/tree/main/airwatch#readme">How it works</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="shot"><div class="device"><img src="assets/blewatch.png" alt="BleWatch screen showing a VERY CLOSE Bluetooth device" width="172" height="320"></div></div>
+        <div class="body">
+          <div class="title"><h2>BleWatch</h2></div>
+          <p class="lede">Bluetooth Low Energy proximity meter with a vendor vulnerability hint.</p>
+          <ul>
+            <li>Counts nearby <b>BLE devices</b></li>
+            <li>FAR &rarr; NEAR &rarr; CLOSE &rarr; <b>VERY CLOSE</b> on screen and LED</li>
+            <li>Shows the name or MAC of the closest device</li>
+            <li>Flags vendors with known historical <b>BLE CVEs</b></li>
+          </ul>
+          <p class="meta" data-manifest="firmware/blewatch/manifest.json">&nbsp;</p>
+          <div class="actions">
+            <esp-web-install-button manifest="firmware/blewatch/manifest.json">
+              <button slot="activate" class="btn">Install</button>
+              <span slot="unsupported" class="unsupported">Needs Chrome or Edge</span>
+              <span slot="not-allowed" class="unsupported">Needs HTTPS</span>
+            </esp-web-install-button>
+            <a class="more" href="https://github.com/PierreGode/WaveshareESP32C6LCD/tree/main/blewatch#readme">How it works</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="shot"><div class="device"><img src="assets/bandwatch.png" alt="Bandwatch screen showing Wi-Fi channel busy scores" width="172" height="320"></div></div>
+        <div class="body">
+          <div class="title"><h2>Bandwatch</h2></div>
+          <p class="lede">Wi&#8209;Fi activity meter: which 2.4&nbsp;GHz channels are busy right now.</p>
+          <ul>
+            <li>Listens to real <b>802.11 traffic</b> (promiscuous mode)</li>
+            <li>Hops channels <b>1&ndash;13</b></li>
+            <li><b>Busy score</b> 0&ndash;100 and the top 3 channels</li>
+            <li>LED goes green &rarr; red with activity</li>
+          </ul>
+          <p class="meta" data-manifest="firmware/bandwatch/manifest.json">&nbsp;</p>
+          <div class="actions">
+            <esp-web-install-button manifest="firmware/bandwatch/manifest.json">
+              <button slot="activate" class="btn">Install</button>
+              <span slot="unsupported" class="unsupported">Needs Chrome or Edge</span>
+              <span slot="not-allowed" class="unsupported">Needs HTTPS</span>
+            </esp-web-install-button>
+            <a class="more" href="https://github.com/PierreGode/WaveshareESP32C6LCD/tree/main/bandwatch#readme">How it works</a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="how">
+      <h2>How to flash</h2>
+      <ol class="steps">
+        <li><b>Connect</b> the board to your computer with a USB&#8209;C cable.</li>
+        <li><b>Click Install</b> on the firmware you want and pick the port. It is usually called <i>USB JTAG/serial debug unit</i>.</li>
+        <li><b>Wait about a minute.</b> The board restarts into the new firmware on its own.</li>
+      </ol>
+      <div class="trouble">
+        <h3>If the port doesn't show up or flashing fails</h3>
+        <ul>
+          <li>Try another cable. Many USB&#8209;C cables only charge and can't carry data.</li>
+          <li>Hold <b>BOOT</b>, tap <b>RESET</b> (or plug the board in), release <b>BOOT</b>, then click Install again. Press <b>RESET</b> once flashing is done.</li>
+          <li>On Linux, add yourself to the serial group: <code>sudo usermod -aG dialout $USER</code>, then log out and in.</li>
+          <li>Close anything else that has the port open, such as the Arduino serial monitor.</li>
+          <li>Tick <b>Erase device</b> in the installer if the board misbehaves after switching between firmwares.</li>
+        </ul>
+      </div>
+      <div class="trouble">
+        <h3>Watching the log</h3>
+        <ul>
+          <li>After installing, choose <b>Logs &amp; Console</b> in the installer to see the board's serial output. AirWatch prints every tracker it hears there.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Firmware is built from this repository with ESP32 Arduino core 3.3.0 and LVGL 9.2.2 (<code>tools/build_firmware.sh</code>). Screens are rendered from the firmware's own UI code.</p>
+      <p>Flashing uses <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>. <a href="https://github.com/PierreGode/WaveshareESP32C6LCD">Source on GitHub</a>.</p>
+    </div>
+  </footer>
+
+  <script>
+    if (!("serial" in navigator)) {
+      document.getElementById("no-serial").classList.add("show");
+    }
+
+    // Show the version and download size from each manifest.
+    document.querySelectorAll("[data-manifest]").forEach(async (el) => {
+      const url = el.dataset.manifest;
+      try {
+        const res = await fetch(url, { cache: "no-cache" });
+        if (!res.ok) throw new Error(res.status);
+        const m = await res.json();
+        const parts = (m.builds && m.builds[0] && m.builds[0].parts) || [];
+        const base = new URL(url, location.href);
+        let bytes = 0;
+        await Promise.all(parts.map(async (p) => {
+          const r = await fetch(new URL(p.path, base), { method: "HEAD", cache: "no-cache" });
+          bytes += Number(r.headers.get("content-length")) || 0;
+        }));
+        const size = bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : "";
+        el.textContent = `Version ${m.version}${size}`;
+      } catch (e) {
+        el.textContent = "Version info unavailable";
+      }
+    });
+  </script>
+</body>
+</html>

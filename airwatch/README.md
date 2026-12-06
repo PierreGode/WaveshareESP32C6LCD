@@ -129,6 +129,12 @@ The sketch logs tracker events at **115200 baud**. To see the log over the board
 - Address-rotation handover is a best-effort heuristic. A rotation can be missed, or two different tags can be merged.
 - AirWatch complements phone-based alerts (iPhone "Item Found Moving With You", Android "Unknown tracker alerts", the AirGuard app). It does not replace them, but it works without a phone, sees all brands at once and can sweep a parked car.
 
+## Flash from the browser
+
+Open the [web flasher](https://pierregode.github.io/WaveshareESP32C6LCD/) in Chrome or Edge, plug the board in and click **Install** on AirWatch. Afterwards, **Logs & Console** in the installer shows the serial log.
+
+![AirWatch screens: separated tag, FOLLOWING alert, locked onto a tag](../assets/airwatch-screens.png)
+
 ## Build / Flash (Arduino IDE)
 
 Same setup as the other projects (see the [top-level README](../README.md)):
