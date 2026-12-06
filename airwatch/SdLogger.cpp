@@ -1,14 +1,15 @@
 #include "SdLogger.h"
 #include <SD.h>
 #include <SPI.h>
+#include "Board.h"
 #include <stdarg.h>
 #include <string.h>
 
 namespace sdlog {
 namespace {
 
-constexpr int kSdCsPin = 4;               // TF card CS on the Waveshare ESP32-C6-LCD-1.47
-constexpr uint32_t kSdFreqHz = 20000000;  // the LCD runs at 80 MHz on the same bus
+constexpr int kSdCsPin = BOARD_SD_CS;
+constexpr uint32_t kSdFreqHz = 20000000;  // C6: the LCD runs at 80 MHz on the same bus
 constexpr int kMaxWriters = 4;
 
 int8_t g_state = -1;  // -1 not tried, 0 no card, 1 mounted
@@ -36,10 +37,17 @@ void untrack(Writer* w) {
 
 bool mount() {
   if (g_state >= 0) return g_state == 1;
-  // SPI is already started by LCD_Init() with the board's pins; SD reuses it.
   pinMode(kSdCsPin, OUTPUT);
   digitalWrite(kSdCsPin, HIGH);
+#if BOARD_SD_OWN_BUS
+  // S3: the TF slot has its own pins, driven by the second SPI controller.
+  static SPIClass sdSpi(HSPI);
+  sdSpi.begin(BOARD_SD_SCLK, BOARD_SD_MISO, BOARD_SD_MOSI, kSdCsPin);
+  const bool ok = SD.begin(kSdCsPin, sdSpi, kSdFreqHz, "/sd", 4, false) && SD.cardType() != CARD_NONE;
+#else
+  // C6: SPI is already started by LCD_Init() with the board's pins; SD reuses it.
   const bool ok = SD.begin(kSdCsPin, SPI, kSdFreqHz, "/sd", 4, false) && SD.cardType() != CARD_NONE;
+#endif
   g_state = ok ? 1 : 0;
   if (ok) {
     Serial.printf("[sd] card mounted (%llu MB)\n", SD.cardSize() / (1024ULL * 1024ULL));

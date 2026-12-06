@@ -1,4 +1,4 @@
-// AirWatch: BLE tracker-tag detector for the Waveshare ESP32-C6 1.47" LCD.
+// AirWatch: BLE tracker-tag detector for the Waveshare ESP32-C6 / ESP32-S3 1.47" LCD.
 //
 // Listens passively for location-tracker advertisements (Apple Find My / AirTag,
 // Samsung SmartTag, Tile, Chipolo, Google Find Hub network tags, Pebblebee) and
@@ -15,6 +15,7 @@
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <BLEAdvertisedDevice.h>
+#include "Board.h"
 #include "SdLogger.h"
 
 // Built as part of MultiWatch (all apps in one firmware)? There, a short BOOT
@@ -61,13 +62,13 @@ constexpr uint16_t kBleScanWindow = 16;
 constexpr uint32_t kBleScanLoopDelayMs = 5;
 
 // LED (WS2812), same wiring as BleWatch.
-constexpr int kRgbPin = 8;
+constexpr int kRgbPin = BOARD_RGB_PIN;
 constexpr int kRgbCount = 1;
 constexpr uint16_t kNeoPixelType = NEO_RGB + NEO_KHZ800;
 
 // BOOT button. Standalone: short press = lock / next tracker, long press = AUTO.
 // In MultiWatch: hold = lock / next tracker / back to AUTO.
-constexpr int kBootPin = 9;
+constexpr int kBootPin = BOARD_BOOT_PIN;
 constexpr uint32_t kLongPressMs = 800;
 
 // Proximity heuristics (same thresholds as BleWatch; RSSI is not distance).

@@ -1,6 +1,6 @@
-# Waveshare ESP32-C6 1.47" LCD — Bandwatch
+# Waveshare ESP32-C6 / S3 1.47" LCD — Bandwatch
 
-Bandwatch is a Wi‑Fi **activity** meter for the ESP32‑C6 + 1.47" LCD. It observes 802.11 traffic in promiscuous mode and reports a **busy score** as a proxy for channel busyness. It does **not** measure RF power or calibrated airtime.
+Bandwatch is a Wi‑Fi **activity** meter for the Waveshare ESP32‑C6 or ESP32‑S3 1.47" LCD. It observes 802.11 traffic in promiscuous mode and reports a **busy score** as a proxy for channel busyness. It does **not** measure RF power or calibrated airtime.
 
 ## Measurement pipeline
 

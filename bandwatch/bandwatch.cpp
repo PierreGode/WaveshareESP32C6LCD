@@ -8,6 +8,7 @@
 #include <Adafruit_NeoPixel.h>  // Requires Adafruit NeoPixel library (Library Manager)
 #include <esp_timer.h>
 #include <freertos/ringbuf.h>
+#include "Board.h"
 #include "SdLogger.h"
 #define HAVE_NEOPIXEL 1
 
@@ -21,10 +22,10 @@ constexpr int kChannelCount = 13;           // 2.4 GHz 1–13
 constexpr int kStrongThresholdDbm = -65;    // "Strong" frame threshold
 constexpr float kBusyEmaAlpha = 0.22f;      // Smoothing within required 0.15–0.30
 constexpr int kUniqueSlots = 24;            // Best-effort unique transmitter slots
-constexpr int kRgbPin = 8;                  // Onboard RGB LED data pin (WS2812)
+constexpr int kRgbPin = BOARD_RGB_PIN;      // Onboard RGB LED data pin (WS2812)
 constexpr int kRgbCount = 1;                // Single diode
-// NOTE: If the LED shows the wrong colors (e.g. “red” looks green), change this to NEO_GRB.
-// Some boards wire the onboard WS2812 as RGB order rather than the common GRB.
+// Both Waveshare boards wire the onboard WS2812 for RGB order rather than the
+// common GRB (see Board.h).
 constexpr uint16_t kNeoPixelType = NEO_RGB + NEO_KHZ800;
 constexpr uint32_t kApUpdateMs = 3000;      // AP count refresh cadence
 

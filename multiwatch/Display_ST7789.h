@@ -1,17 +1,18 @@
 #pragma once
 #include <Arduino.h>
 #include <SPI.h>
+#include "Board.h"   // pins of the C6 or S3 board
 #define LCD_WIDTH   172 //LCD width
 #define LCD_HEIGHT  320 //LCD height
 
-#define SPIFreq                        80000000
-#define EXAMPLE_PIN_NUM_MISO           5
-#define EXAMPLE_PIN_NUM_MOSI           6
-#define EXAMPLE_PIN_NUM_SCLK           7
-#define EXAMPLE_PIN_NUM_LCD_CS         14
-#define EXAMPLE_PIN_NUM_LCD_DC         15
-#define EXAMPLE_PIN_NUM_LCD_RST        21
-#define EXAMPLE_PIN_NUM_BK_LIGHT       22
+#define SPIFreq                        BOARD_LCD_SPI_HZ
+#define EXAMPLE_PIN_NUM_MISO           BOARD_LCD_MISO
+#define EXAMPLE_PIN_NUM_MOSI           BOARD_LCD_MOSI
+#define EXAMPLE_PIN_NUM_SCLK           BOARD_LCD_SCLK
+#define EXAMPLE_PIN_NUM_LCD_CS         BOARD_LCD_CS
+#define EXAMPLE_PIN_NUM_LCD_DC         BOARD_LCD_DC
+#define EXAMPLE_PIN_NUM_LCD_RST        BOARD_LCD_RST
+#define EXAMPLE_PIN_NUM_BK_LIGHT       BOARD_LCD_BL
 #define Frequency       1000     
 #define Resolution      10       
 

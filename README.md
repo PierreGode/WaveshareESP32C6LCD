@@ -1,10 +1,10 @@
-# Waveshare ESP32-C6 1.47" LCD Projects
+# Waveshare ESP32-C6 / ESP32-S3 1.47" LCD Projects
 
 **⚡ [Web Flasher](https://pierregode.github.io/WaveshareESP32C6LCD/)**: flash MultiWatch (all three apps in one), AirWatch, BleWatch or Bandwatch straight from Chrome or Edge, without the Arduino IDE.
 
-This repository contains applications developed for the **Waveshare ESP32-C6 Development Board** equipped with a **1.47" LCD display**.
+This repository contains applications for the Waveshare **ESP32-C6-LCD-1.47** and **ESP32-S3-LCD-1.47** boards, each with a **1.47" LCD display**. The same source builds for both. The chip it is compiled for selects the board's pins (`common/Board.h`).
 
-The projects leverage the ESP32-C6's capabilities (Wi-Fi 6, BLE 5) and the onboard display to create useful monitoring tools.
+The projects use the boards' Wi-Fi and BLE radios and the onboard display to create useful monitoring tools.
 
 ## Projects
 
@@ -31,20 +31,26 @@ A BLE tracker-tag detector that works like BleWatch but only reacts to location 
 - 👉 [Read more](./airwatch/README.md)
 
 ## Hardware
-- **Board**: [Waveshare ESP32-C6-LCD-1.47](https://www.waveshare.com/esp32-c6-lcd-1.47.htm)
-- **SoC**: ESP32-C6 (RISC-V 32-bit, Wi-Fi 6, BLE 5, Zigbee/Thread)
-- **Display**: 1.47" IPS LCD (172×320), ST7789 driver
-- **Peripheral**: Onboard RGB LED (WS2812)
+| | [ESP32-C6-LCD-1.47](https://www.waveshare.com/esp32-c6-lcd-1.47.htm) | [ESP32-S3-LCD-1.47](https://www.waveshare.com/esp32-s3-lcd-1.47.htm) |
+| :--- | :--- | :--- |
+| **SoC** | ESP32-C6 (RISC-V, single core, Wi-Fi 6, BLE 5) | ESP32-S3 (Xtensa, dual core, Wi-Fi 4, BLE 5) |
+| **Flash / PSRAM** | 4 MB / none | 16 MB / 8 MB |
+| **microSD** | Shares the LCD's SPI bus | Own SPI bus |
+| **Display** | 1.47" IPS LCD (172×320), ST7789 | same |
+| **LED** | Onboard RGB LED (WS2812) | same |
+
+Pins for both boards are in [`common/Board.h`](./common/Board.h). Both boards scan BLE and 2.4 GHz Wi-Fi the same way, so every app behaves the same on either.
 
 ## Web Flasher
 
-The easiest way to get a firmware onto the board: open **https://pierregode.github.io/WaveshareESP32C6LCD/** in Chrome or Edge, plug the board in over USB-C and click **Install**. You don't need the Arduino IDE.
+The easiest way to get a firmware onto the board: open **https://pierregode.github.io/WaveshareESP32C6LCD/** in Chrome or Edge, plug the board in and click **Install**. The installer detects whether it's the C6 or the S3 and flashes the matching build. You don't need the Arduino IDE.
 
 The prebuilt binaries live in [`firmware/`](./firmware). To rebuild them after changing a sketch, run:
 
 ```bash
-tools/build_firmware.sh            # all projects
-tools/build_firmware.sh airwatch   # just one
+tools/build_firmware.sh                 # all projects, both boards
+tools/build_firmware.sh airwatch        # just one
+BOARDS=s3 tools/build_firmware.sh       # one board only (c6 or s3)
 ```
 
 This needs `arduino-cli` with the esp32 core 3.x plus the `lvgl` (9.x) and `Adafruit NeoPixel` libraries. The script uses each sketch's own `lv_conf.h` and writes the binaries and `manifest.json` that the flasher page uses.
@@ -57,7 +63,7 @@ Each project folder (`multiwatch`, `airwatch`, `blewatch` and `bandwatch`) conta
 
 ### 1. Prerequisites (Arduino IDE)
 
-To build and flash these projects, you need the Arduino IDE referencing the ESP32-C6 board definitions.
+To build and flash these projects, you need the Arduino IDE with the ESP32 board definitions.
 
 #### A. Install ESP32 Board Support
 1. Open **Arduino IDE**.
@@ -67,11 +73,13 @@ To build and flash these projects, you need the Arduino IDE referencing the ESP3
    https://espressif.github.io/arduino-esp32/package_esp32_index.json
    ```
 4. Go to **Tools > Board > Boards Manager**.
-5. Search for **esp32** (by Espressif Systems) and install the latest version (3.0.0 or newer recommended for C6 support).
+5. Search for **esp32** (by Espressif Systems) and install the latest version (3.0.0 or newer recommended).
 
 #### B. Select the Board
 1. Go to **Tools > Board > ESP32 Arduino**.
-2. Select **ESP32C6 Dev Module** (or *Waveshare ESP32-C6-LCD-1.47* if available in your version).
+2. Select the module for your board:
+   - **ESP32-C6-LCD-1.47**: **ESP32C6 Dev Module**.
+   - **ESP32-S3-LCD-1.47**: **ESP32S3 Dev Module**, then **Flash Size → 16MB**, **PSRAM → OPI PSRAM**, **Partition Scheme → 16M Flash (3MB APP/9.9MB FATFS)** and **USB CDC On Boot → Enabled**.
 
 
 ### 2. Install Required Libraries
@@ -87,6 +95,6 @@ Use the **Library Manager** (*Tools > Manage Libraries...*) to install:
 
 ### 3. Build and Flash
 1. Open the `.ino` file from the project folder (e.g., `bandwatch/bandwatch.ino`).
-2. Connect your ESP32-C6 board via USB.
+2. Connect your board via USB.
 3. Select the correct **Port** in Tools.
 4. Click **Upload**.

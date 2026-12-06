@@ -1,6 +1,6 @@
-# Waveshare ESP32-C6 1.47" LCD — AirWatch
+# Waveshare ESP32-C6 / S3 1.47" LCD — AirWatch
 
-AirWatch is a **tracker-tag detector** for the ESP32-C6 + 1.47" LCD. It works like [BleWatch](../blewatch) (proximity bar plus an LED that pulses faster as you get closer), but it ignores every BLE device except **location trackers**: AirTags and other Apple Find My accessories, Samsung SmartTags, Tile, Chipolo, Google Find Hub tags and Pebblebee.
+AirWatch is a **tracker-tag detector** for the Waveshare ESP32-C6 or ESP32-S3 1.47" LCD. It works like [BleWatch](../blewatch) (proximity bar plus an LED that pulses faster as you get closer), but it ignores every BLE device except **location trackers**: AirTags and other Apple Find My accessories, Samsung SmartTags, Tile, Chipolo, Google Find Hub tags and Pebblebee.
 
 It was built for a specific problem. Thieves hide tracker tags on cars, often AirTags with the speaker removed so the owner never hears the anti-stalking chirp, and then follow the car home to strip it for parts. Removing the speaker does not stop the tag from advertising over Bluetooth, and that advertising is what AirWatch listens for.
 
@@ -158,7 +158,7 @@ Open the [web flasher](https://pierregode.github.io/WaveshareESP32C6LCD/) in Chr
 
 Same setup as the other projects (see the [top-level README](../README.md)):
 
-1. Select the **ESP32C6 Dev Module** board (ESP32 core **3.x**).
+1. Select the board as in the [top-level README](../README.md) (ESP32C6 or ESP32S3 Dev Module, ESP32 core **3.x**).
 2. Install **lvgl 9.x** and **Adafruit NeoPixel**. AirWatch uses the BLE library built into the ESP32 core. The NimBLE-Arduino library is **not** needed.
 3. Open `airwatch.ino`, select the port and upload. Scanning starts at boot.
 

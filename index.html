@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ESP32-C6 LCD Web Flasher</title>
-  <meta name="description" content="Flash AirWatch, BleWatch and Bandwatch onto the Waveshare ESP32-C6 1.47 inch LCD straight from the browser.">
+  <title>ESP32-C6 / S3 LCD Web Flasher</title>
+  <meta name="description" content="Flash AirWatch, BleWatch and Bandwatch onto the Waveshare ESP32-C6 or ESP32-S3 1.47 inch LCD straight from the browser.">
   <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
   <style>
     :root {
@@ -175,19 +175,19 @@
 <body>
   <header class="top">
     <div class="wrap">
-      <div class="brand">ESP32-C6 LCD <span>Web Flasher</span></div>
+      <div class="brand">ESP32-C6 / S3 LCD <span>Web Flasher</span></div>
       <a class="gh" href="https://github.com/PierreGode/WaveshareESP32C6LCD">GitHub &rarr;</a>
     </div>
   </header>
 
   <main class="wrap">
     <section class="hero">
-      <h1>Flash your Waveshare ESP32&#8209;C6 1.47&Prime; LCD</h1>
-      <p>Pick a firmware, plug the board in over USB&#8209;C and click <b>Install</b>. Everything runs in the browser, so you don't need the Arduino IDE.</p>
+      <h1>Flash your Waveshare ESP32&#8209;C6 or ESP32&#8209;S3 1.47&Prime; LCD</h1>
+      <p>Pick a firmware, plug the board in and click <b>Install</b>. The installer sees whether it's the C6 or the S3 and flashes the matching build. Everything runs in the browser, so you don't need the Arduino IDE.</p>
       <ul class="needs">
         <li><b>Chrome</b> or <b>Edge</b> on a computer</li>
-        <li>USB&#8209;C <b>data</b> cable</li>
-        <li>Waveshare <b>ESP32&#8209;C6&#8209;LCD&#8209;1.47</b></li>
+        <li>Waveshare <b>ESP32&#8209;C6&#8209;LCD&#8209;1.47</b> or <b>ESP32&#8209;S3&#8209;LCD&#8209;1.47</b></li>
+        <li>A USB <b>data</b> cable, unless your board plugs straight into a USB&#8209;A port</li>
       </ul>
       <div class="notice" id="no-serial">
         This browser can't talk to USB serial devices, so the Install buttons won't work here.
@@ -293,7 +293,7 @@
     <section class="how">
       <h2>How to flash</h2>
       <ol class="steps">
-        <li><b>Connect</b> the board to your computer with a USB&#8209;C cable.</li>
+        <li><b>Connect</b> the board to your computer over USB.</li>
         <li><b>Click Install</b> on the firmware you want and pick the port. It is usually called <i>USB JTAG/serial debug unit</i>.</li>
         <li><b>Wait about a minute.</b> The board restarts into the new firmware on its own.</li>
       </ol>
@@ -344,14 +344,18 @@
         const res = await fetch(url, { cache: "no-cache" });
         if (!res.ok) throw new Error(res.status);
         const m = await res.json();
-        const parts = (m.builds && m.builds[0] && m.builds[0].parts) || [];
         const base = new URL(url, location.href);
-        let bytes = 0;
-        await Promise.all(parts.map(async (p) => {
-          const r = await fetch(new URL(p.path, base), { method: "HEAD", cache: "no-cache" });
-          bytes += Number(r.headers.get("content-length")) || 0;
+        // Download size per board: "C6 1.6 MB · S3 1.4 MB".
+        const sizes = await Promise.all((m.builds || []).map(async (b) => {
+          let bytes = 0;
+          await Promise.all((b.parts || []).map(async (p) => {
+            const r = await fetch(new URL(p.path, base), { method: "HEAD", cache: "no-cache" });
+            bytes += Number(r.headers.get("content-length")) || 0;
+          }));
+          const chip = String(b.chipFamily || "").replace("ESP32-", "");
+          return bytes ? `${chip} ${(bytes / 1048576).toFixed(1)} MB` : "";
         }));
-        const size = bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : "";
+        const size = sizes.filter(Boolean).map((t) => ` · ${t}`).join("");
         el.textContent = `Version ${m.version}${size}`;
       } catch (e) {
         el.textContent = "Version info unavailable";
