@@ -46,11 +46,16 @@ constexpr uint32_t kFollowAlertMs = 10UL * 60UL * 1000UL;
 
 // MAC-rotation handover: some trackers change their BLE address periodically.
 // When a tracker has been quiet for kRotationQuietMs and a new tracker of the
-// same type with similar RSSI showed up around that moment, the new address
-// inherits the old one's presence timer.
+// same type and state with similar RSSI showed up around that moment, the new
+// address inherits the old one's presence timer. Find My tags all change
+// address together on the quarter hour, so this is a best guess: if the old
+// address is heard again within kForgetMs the handover is undone, and a timer
+// that was only just inherited cannot raise a new FOLLOWING alert until that
+// window has passed.
 constexpr uint32_t kRotationQuietMs = 8000;
 constexpr uint32_t kRotationWindowMs = 20000;
 constexpr int kRotationRssiDb = 10;
+constexpr int kMaxRetired = 16;  // old addresses remembered for undoing a handover
 
 // BLE scan: passive (we never transmit), 100% duty cycle. Passive scanning also
 // matters for correctness: with active scanning the core only hands the scan
@@ -141,13 +146,29 @@ struct TrackerSlot {
   bool alerted;          // FOLLOWING already printed
   bool rotationChecked;  // handover already evaluated for the current quiet period
   bool following;        // computed by maintenance pass
+  bool restored;         // its address came back after a handover: log "back", not "new"
   uint32_t lastLoggedMs; // last SD "seen" line
+  uint32_t inheritedMs;  // when it took over another address's timer (0: its own timer)
+  uint32_t ownFirstSeenMs;  // its own start and alert flag, given back if the
+  bool ownAlerted;          // handover is undone
   uint8_t advLen;
   uint8_t adv[kMaxAdvLen];  // latest raw advertisement (logged to SD)
 };
 
+// An address that handed its timer to a new one. If it is heard again soon,
+// it never rotated: the handover was a wrong guess and is undone.
+struct RetiredAddr {
+  uint8_t mac[6];
+  uint8_t heirMac[6];
+  uint32_t firstSeenMs;  // the timer it handed over
+  uint32_t retiredMs;
+  bool alerted;
+  bool used;
+};
+
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 TrackerSlot g_slots[kMaxTrackers];
+RetiredAddr g_retired[kMaxRetired];
 
 // Focus (the tracker shown in the big panel). Only touched from the UI task.
 uint8_t g_focusMac[6] = {0};
@@ -307,6 +328,55 @@ bool parseMac(const String& s, uint8_t mac[6]) {
   return true;
 }
 
+// A new slot for an address that recently handed its timer to another one:
+// the address never rotated. It gets its timer back, and the heir returns to
+// its own. Called with g_mux held.
+void undoHandoverIfRetired(TrackerSlot& s, uint32_t now) {
+  for (RetiredAddr& r : g_retired) {
+    if (!r.used || memcmp(r.mac, s.mac, 6) != 0) continue;
+    r.used = false;
+    if ((now - r.retiredMs) > kForgetMs) return;
+    s.firstSeenMs = r.firstSeenMs;
+    s.alerted = r.alerted;
+    s.restored = true;
+    for (TrackerSlot& h : g_slots) {
+      if (h.used && h.inheritedMs && memcmp(h.mac, r.heirMac, 6) == 0 && h.firstSeenMs == r.firstSeenMs) {
+        h.firstSeenMs = h.ownFirstSeenMs;
+        h.alerted = h.ownAlerted;
+        h.inheritedMs = 0;
+        break;
+      }
+    }
+    return;
+  }
+}
+
+void rememberRetired(const TrackerSlot& old, const TrackerSlot& heir, uint32_t now) {
+  RetiredAddr* slot = nullptr;
+  for (RetiredAddr& r : g_retired) {
+    if (r.used && memcmp(r.mac, old.mac, 6) == 0) {
+      slot = &r;  // one record per address
+      break;
+    }
+  }
+  if (!slot) {
+    slot = &g_retired[0];
+    for (RetiredAddr& r : g_retired) {
+      if (!r.used) {
+        slot = &r;
+        break;
+      }
+      if (r.retiredMs < slot->retiredMs) slot = &r;  // full: reuse the oldest
+    }
+  }
+  memcpy(slot->mac, old.mac, 6);
+  memcpy(slot->heirMac, heir.mac, 6);
+  slot->firstSeenMs = old.firstSeenMs;
+  slot->retiredMs = now;
+  slot->alerted = old.alerted;
+  slot->used = true;
+}
+
 void noteTrackerSeen(const uint8_t mac[6], int rssi, uint8_t type, uint8_t state,
                      const uint8_t* adv, size_t advLen) {
   portENTER_CRITICAL(&g_mux);
@@ -345,6 +415,7 @@ void noteTrackerSeen(const uint8_t mac[6], int rssi, uint8_t type, uint8_t state
       s.firstSeenMs = now;
       s.rssiAvg = static_cast<int16_t>(rssi);
       s.used = true;
+      undoHandoverIfRetired(s, now);
     } else {
       s.rssiAvg = static_cast<int16_t>((s.rssiAvg + rssi) / 2);
     }
@@ -398,7 +469,7 @@ void bleTask(void* param) {
 // ---------------------------------------------------------------------------
 
 struct LogEvent {
-  char kind;  // '+' new, '~' address rotated, '!' following, '-' gone, '.' periodic seen
+  char kind;  // '+' new, '~' address rotated, '=' back (handover undone), '!' following, '-' gone, '.' periodic seen
   uint8_t type;
   uint8_t state;
   uint8_t mac[6];
@@ -430,6 +501,7 @@ int findRotationHeir(int oldIdx, uint32_t now) {
     if (j == oldIdx || !g_slots[j].used) continue;
     const TrackerSlot& c = g_slots[j];
     if (c.type != o.type) continue;
+    if (c.state != o.state) continue;                 // owner-nearby never hands over to separated
     if ((now - c.lastSeenMs) > kActiveMs) continue;   // heir must be alive
     if (c.firstSeenMs <= o.firstSeenMs) continue;     // and younger
     // Heir must have appeared around the moment the old address went quiet.
@@ -463,6 +535,10 @@ void maintainLocked(uint32_t now, LogEvent* ev, int* nev) {
       const int heir = findRotationHeir(i, now);
       if (heir >= 0) {
         TrackerSlot& h = g_slots[heir];
+        rememberRetired(s, h, now);
+        h.ownFirstSeenMs = h.firstSeenMs;
+        h.ownAlerted = h.alerted;
+        h.inheritedMs = now;
         h.firstSeenMs = s.firstSeenMs;
         h.alerted = h.alerted || s.alerted;
         if (memcmp(g_focusMac, s.mac, 6) == 0) memcpy(g_focusMac, h.mac, 6);
@@ -473,7 +549,7 @@ void maintainLocked(uint32_t now, LogEvent* ev, int* nev) {
     }
 
     if (!s.logged) {
-      if (pushEvent(ev, nev, '+', s, now)) {
+      if (pushEvent(ev, nev, s.restored ? '=' : '+', s, now)) {
         s.logged = true;
         s.lastLoggedMs = now;
       }
@@ -484,7 +560,11 @@ void maintainLocked(uint32_t now, LogEvent* ev, int* nev) {
       if (pushEvent(ev, nev, '.', s, now)) s.lastLoggedMs = now;
     }
     // Find My "devices" (type 0) are often the user's own offline iPhone or Mac: listed, never alarmed.
-    s.following = active && s.state != kStateOwnerNearby && s.type != kFindMyDevice &&
+    // A timer inherited moments ago may be a wrong guess (see kRotationQuietMs):
+    // it keeps an alert it inherited but cannot raise a new one until then.
+    if (s.inheritedMs && (now - s.inheritedMs) > kForgetMs) s.inheritedMs = 0;
+    const bool settling = s.inheritedMs != 0 && !s.alerted;
+    s.following = active && !settling && s.state != kStateOwnerNearby && s.type != kFindMyDevice &&
                   (now - s.firstSeenMs) >= kFollowAlertMs;
     if (s.following && !s.alerted) {
       s.alerted = true;
@@ -536,6 +616,7 @@ void printEvents(const LogEvent* ev, int nev) {
     switch (e.kind) {
       case '+': what = "new      "; break;
       case '~': what = "rotated  "; break;
+      case '=': what = "back     "; break;
       case '!': what = "FOLLOWING"; break;
       case '-': what = "gone     "; break;
     }
@@ -556,6 +637,7 @@ void logEvents(const LogEvent* ev, int nev, uint32_t now) {
     switch (e.kind) {
       case '+': what = "new"; break;
       case '~': what = "rotated"; break;
+      case '=': what = "back"; break;
       case '!': what = "following"; break;
       case '-': what = "gone"; break;
     }
