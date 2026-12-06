@@ -30,6 +30,19 @@ A BLE tracker-tag detector that works like BleWatch but only reacts to location 
 - **Display**: 1.47" IPS LCD (172×320), ST7789 driver
 - **Peripheral**: Onboard RGB LED (WS2812)
 
+## Web Flasher
+
+The easiest way to get a firmware onto the board: open **https://pierregode.github.io/WaveshareESP32C6LCD/** in Chrome or Edge, plug the board in over USB-C and click **Install**. You don't need the Arduino IDE.
+
+The prebuilt binaries live in [`firmware/`](./firmware). To rebuild them after changing a sketch, run:
+
+```bash
+tools/build_firmware.sh            # all projects
+tools/build_firmware.sh airwatch   # just one
+```
+
+This needs `arduino-cli` with the esp32 core 3.x plus the `lvgl` (9.x) and `Adafruit NeoPixel` libraries. The script uses each sketch's own `lv_conf.h` and writes the binaries and `manifest.json` that the flasher page uses.
+
 ## Getting Started
 
 Each project folder (`bandwatch`, `blewatch` and `airwatch`) contains its own source code and references a local `README.md` for specific operating instructions.
