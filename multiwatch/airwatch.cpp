@@ -101,7 +101,8 @@ constexpr float kPi = 3.14159265358979323846f;
 enum TrackerType : uint8_t {
   kAirTag,        // Apple AirTag (Find My status type 1)
   kFindMyTag,     // Third-party Find My accessory: Chipolo Spot, eufy, Pebblebee Clip, clones...
-  kFindMyDevice,  // Find My device type 0 (iPhone/Mac, many clones) - only when separated
+  kFindMyDevice,  // Find My device type 0 (iPhone/Mac, many clones) - only when separated.
+                  // Offline or sleeping iPhones/Macs send this too, so it never alarms.
   kAirPods,       // Find My type 3 - only when separated
   kSmartTag,      // Samsung SmartTag / SmartTag+ / SmartTag2
   kTile,
@@ -481,7 +482,9 @@ void maintainLocked(uint32_t now, LogEvent* ev, int* nev) {
     if (active && s.logged && (now - s.lastLoggedMs) >= kSeenLogEveryMs) {
       if (pushEvent(ev, nev, '.', s, now)) s.lastLoggedMs = now;
     }
-    s.following = active && s.state != kStateOwnerNearby && (now - s.firstSeenMs) >= kFollowAlertMs;
+    // Find My "devices" (type 0) are often the user's own offline iPhone or Mac: listed, never alarmed.
+    s.following = active && s.state != kStateOwnerNearby && s.type != kFindMyDevice &&
+                  (now - s.firstSeenMs) >= kFollowAlertMs;
     if (s.following && !s.alerted) {
       s.alerted = true;
       if (!pushEvent(ev, nev, '!', s, now)) s.alerted = false;  // retry next tick
@@ -573,6 +576,7 @@ void logEvents(const LogEvent* ev, int nev, uint32_t now) {
 
 int riskClass(const TrackerSlot& s) {
   if (s.following) return 3;
+  if (s.type == kFindMyDevice) return 1;  // may be an offline iPhone / Mac
   if (s.state == kStateSeparated) return 2;
   if (s.state == kStateUnknown) return 1;
   return 0;  // owner nearby
@@ -874,7 +878,7 @@ void uiTick() {
   for (int i = 0; i < n; i++) {
     if ((now - g_snap[i].lastSeenMs) > kActiveMs) continue;
     g_order[m++] = i;
-    if (g_snap[i].state == kStateSeparated) sepCount++;
+    if (g_snap[i].state == kStateSeparated && g_snap[i].type != kFindMyDevice) sepCount++;
     if (g_snap[i].following) followCount++;
   }
   for (int a = 1; a < m; a++) {

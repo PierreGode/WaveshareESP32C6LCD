@@ -22,7 +22,7 @@ Power the board from USB in the car. Tags in passing traffic come and go. A tag 
 |---|---|---|
 | **Apple AirTag** | Apple manufacturer data (`0x004C`), Find My frame `0x12`, status type bits = 1 | SEPARATED / OWNER NEARBY |
 | **Find My accessories** (Chipolo ONE Spot / CARD Spot, Pebblebee Clip/Card for Apple, eufy SmartTrack, Find My clones) | Find My frame, type bits = 2 | SEPARATED / OWNER NEARBY |
-| **Find My devices** (iPhone/Mac, many cheap AirTag clones) | Find My frame, type bits = 0, **only when separated** | SEPARATED |
+| **Find My devices** (iPhone/Mac, many cheap AirTag clones) | Find My frame, type bits = 0, **only when separated**. Shown in yellow and **never raises FOLLOWING**, because offline or sleeping iPhones and Macs send this frame too | — |
 | **AirPods** | Find My frame, type bits = 3, **only when separated** | SEPARATED |
 | **Samsung Galaxy SmartTag / SmartTag+ / SmartTag2** | Service data / UUID `0xFD5A` | from the state bits |
 | **Tile** | Service UUID `0xFEED` / `0xFEEC` | none |
