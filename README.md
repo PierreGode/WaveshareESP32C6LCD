@@ -18,6 +18,12 @@ A Bluetooth Low Energy (BLE) proximity meter and scanner.
 - **Use case**: Detecting nearby BLE devices and checking if their vendor chipset has known historical vulnerabilities.
 - 👉 [Read more](./blewatch/README.md)
 
+### 3. [AirWatch](./airwatch)
+A BLE tracker-tag detector that works like BleWatch but only reacts to location trackers.
+- **Features**: Detects AirTags and other Apple Find My accessories, Samsung SmartTags, Tile, Chipolo, Google Find Hub tags and Pebblebee. Shows whether a tag is separated from its owner, guides you to it with a proximity bar and LED pulse, and raises a FOLLOWING alert when a tag stays with you for 10 minutes.
+- **Use case**: Sweeping a car for hidden trackers (for example speakerless AirTags planted by thieves) and getting warned while driving.
+- 👉 [Read more](./airwatch/README.md)
+
 ## Hardware
 - **Board**: [Waveshare ESP32-C6-LCD-1.47](https://www.waveshare.com/esp32-c6-lcd-1.47.htm)
 - **SoC**: ESP32-C6 (RISC-V 32-bit, Wi-Fi 6, BLE 5, Zigbee/Thread)
@@ -26,7 +32,7 @@ A Bluetooth Low Energy (BLE) proximity meter and scanner.
 
 ## Getting Started
 
-Each project folder (`bandwatch` and `blewatch`) contains its own source code and references a local `README.md` for specific operating instructions.
+Each project folder (`bandwatch`, `blewatch` and `airwatch`) contains its own source code and references a local `README.md` for specific operating instructions.
 
 ### 1. Prerequisites (Arduino IDE)
 
