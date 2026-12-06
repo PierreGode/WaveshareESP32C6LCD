@@ -76,6 +76,18 @@
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       padding: 20px 0 8px;
     }
+    .card.featured { grid-column: 1 / -1; flex-direction: row; }
+    .card.featured .shot { border-bottom: 0; border-right: 1px solid var(--line); padding: 26px 40px; align-items: center; }
+    .card.featured .apps { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+    .card.featured .apps span {
+      font-size: 13px; color: var(--text); background: #04101d; border: 1px solid var(--line);
+      padding: 3px 10px; border-radius: 999px;
+    }
+    .tag.green { background: #5fd38d; }
+    @media (max-width: 720px) {
+      .card.featured { flex-direction: column; }
+      .card.featured .shot { border-right: 0; border-bottom: 1px solid var(--line); }
+    }
     .card {
       display: flex; flex-direction: column;
       background: var(--panel); border: 1px solid var(--line);
@@ -100,7 +112,9 @@
     .tag {
       font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase;
       color: #1a1200; background: var(--yellow); padding: 2px 8px; border-radius: 6px;
+      white-space: nowrap;
     }
+    .title { flex-wrap: wrap; }
     .lede { margin: 0 0 12px; color: #c3d2e0; }
     .card ul { margin: 0 0 16px; padding-left: 18px; color: var(--dim); font-size: 15px; }
     .card ul li { margin: 3px 0; }
@@ -182,6 +196,30 @@
     </section>
 
     <section class="grid" aria-label="Firmware">
+      <article class="card featured">
+        <div class="shot"><div class="device"><img src="assets/multiwatch.png" alt="MultiWatch start screen showing the AirWatch app and the SD log file name" width="172" height="320"></div></div>
+        <div class="body">
+          <div class="title"><h2>MultiWatch</h2><span class="tag green">All in one</span><span class="tag">Beta</span></div>
+          <p class="lede">All three apps in one firmware. Flash once and switch with the buttons.</p>
+          <div class="apps"><span>AirWatch</span><span>BleWatch</span><span>Bandwatch</span></div>
+          <ul>
+            <li><b>BOOT</b> = next app &middot; <b>double-tap RESET</b> = previous app</li>
+            <li>Starts in the app you used last, so it stays on AirWatch in the car</li>
+            <li>With a <b>microSD card</b>: tracker and BLE logs (CSV) and Wi&#8209;Fi captures (<b>.pcap</b> for Wireshark)</li>
+            <li>AirWatch in MultiWatch: <b>hold BOOT</b> to lock onto a tag</li>
+          </ul>
+          <p class="meta" data-manifest="firmware/multiwatch/manifest.json">&nbsp;</p>
+          <div class="actions">
+            <esp-web-install-button manifest="firmware/multiwatch/manifest.json">
+              <button slot="activate" class="btn">Install</button>
+              <span slot="unsupported" class="unsupported">Needs Chrome or Edge</span>
+              <span slot="not-allowed" class="unsupported">Needs HTTPS</span>
+            </esp-web-install-button>
+            <a class="more" href="https://github.com/PierreGode/WaveshareESP32C6LCD/tree/main/multiwatch#readme">How it works</a>
+          </div>
+        </div>
+      </article>
+
       <article class="card">
         <div class="shot"><div class="device"><img src="assets/airwatch.png" alt="AirWatch screen showing an AirTag flagged as FOLLOWING" width="172" height="320"></div></div>
         <div class="body">
@@ -267,6 +305,15 @@
           <li>On Linux, add yourself to the serial group: <code>sudo usermod -aG dialout $USER</code>, then log out and in.</li>
           <li>Close anything else that has the port open, such as the Arduino serial monitor.</li>
           <li>Tick <b>Erase device</b> in the installer if the board misbehaves after switching between firmwares.</li>
+        </ul>
+      </div>
+      <div class="trouble">
+        <h3>microSD card (optional)</h3>
+        <ul>
+          <li>Insert a FAT32 microSD card before powering on. A red <b>SD-card icon</b> on screen means the app is writing to it.</li>
+          <li><b>AirWatch</b> writes <code>/airwatch/trk_NNNN.csv</code>: every tracker event plus a timeline line per tag each minute. Useful evidence if a tag followed you.</li>
+          <li><b>BleWatch</b> writes <code>/blewatch/ble_NNNN.csv</code>. <b>Bandwatch</b> writes Wi&#8209;Fi captures to <code>/bandwatch/capNNNN.pcap</code>, which open in Wireshark.</li>
+          <li>Every boot starts a new file. Times are seconds since power-on, because the board has no clock.</li>
         </ul>
       </div>
       <div class="trouble">

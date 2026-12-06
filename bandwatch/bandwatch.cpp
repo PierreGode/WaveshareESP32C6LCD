@@ -6,6 +6,9 @@
 #include <esp_wifi_types.h>
 #include <math.h>
 #include <Adafruit_NeoPixel.h>  // Requires Adafruit NeoPixel library (Library Manager)
+#include <esp_timer.h>
+#include <freertos/ringbuf.h>
+#include "SdLogger.h"
 #define HAVE_NEOPIXEL 1
 
 namespace {
@@ -133,6 +136,136 @@ inline uint16_t macHash(const uint8_t* mac) {
     return (static_cast<uint16_t>(mac[4]) << 8) | mac[5];
 }
 
+// ---------------------------------------------------------------------------
+// SD card packet capture (pcap with radiotap headers, opens in Wireshark).
+// The Wi-Fi callback only copies frames into a ring buffer; the UI timer, which
+// owns the shared SPI bus, writes them to /bandwatch/capNNNN.pcap.
+// ---------------------------------------------------------------------------
+
+constexpr uint32_t kCapSnapLen = 256;                     // bytes kept per frame
+constexpr size_t kCapRingBytes = 40 * 1024;               // RAM buffer between Wi-Fi and SD
+constexpr size_t kCapDrainBudget = 48 * 1024;             // max bytes written per UI tick
+constexpr uint32_t kCapRotateBytes = 64UL * 1024 * 1024;  // start a new file after this
+constexpr uint16_t kRadiotapLen = 15;
+
+struct CapRecord {      // ring-buffer item header (4-byte aligned), followed by capLen bytes
+    uint32_t tsSec;
+    uint32_t tsUsec;
+    uint16_t origLen;   // frame length without FCS
+    uint16_t capLen;
+    uint8_t channel;
+    int8_t rssi;
+    uint8_t pad[2];
+};
+
+RingbufHandle_t g_capRing = nullptr;
+volatile bool g_capOn = false;  // the ring is never freed; this flag stops the producer
+volatile uint32_t g_capFrames = 0;
+volatile uint32_t g_capDropped = 0;
+sdlog::Writer g_capFile;
+lv_obj_t* sdIcon = nullptr;
+
+inline void captureFrame(const wifi_promiscuous_pkt_t* pkt) {
+    if (!g_capOn) return;
+    const uint32_t sigLen = pkt->rx_ctrl.sig_len;
+    const uint16_t origLen = static_cast<uint16_t>(sigLen > 4 ? sigLen - 4 : sigLen);  // sig_len includes the FCS
+    const uint16_t capLen = static_cast<uint16_t>(origLen < kCapSnapLen ? origLen : kCapSnapLen);
+    void* slot = nullptr;
+    if (xRingbufferSendAcquire(g_capRing, &slot, sizeof(CapRecord) + capLen, 0) != pdTRUE || !slot) {
+        g_capDropped = g_capDropped + 1;
+        return;
+    }
+    CapRecord* rec = static_cast<CapRecord*>(slot);
+    const uint64_t t = static_cast<uint64_t>(esp_timer_get_time());
+    rec->tsSec = static_cast<uint32_t>(t / 1000000ULL);
+    rec->tsUsec = static_cast<uint32_t>(t % 1000000ULL);
+    rec->origLen = origLen;
+    rec->capLen = capLen;
+    rec->channel = static_cast<uint8_t>(currentChannel);
+    rec->rssi = static_cast<int8_t>(pkt->rx_ctrl.rssi);
+    memcpy(rec + 1, pkt->payload, capLen);
+    xRingbufferSendComplete(g_capRing, slot);
+    g_capFrames = g_capFrames + 1;
+}
+
+bool openCaptureFile() {
+    if (!g_capFile.open("bandwatch", "cap", "pcap")) return false;
+    // pcap global header: magic, v2.4, tz 0, sigfigs 0, snaplen, LINKTYPE_IEEE802_11_RADIOTAP (127)
+    const uint32_t hdr[6] = {0xA1B2C3D4u, 0x00040002u, 0, 0, kCapSnapLen + kRadiotapLen, 127};
+    g_capFile.write(hdr, sizeof(hdr));
+    return g_capFile.active();
+}
+
+void drainCapture(uint32_t nowMs) {
+    if (!g_capRing || !g_capOn) return;
+    static uint8_t stage[4096];
+    size_t staged = 0;
+    size_t budget = kCapDrainBudget;
+
+    while (budget > 0) {
+        size_t itemSize = 0;
+        void* item = xRingbufferReceive(g_capRing, &itemSize, 0);
+        if (!item) break;
+        const CapRecord* rec = static_cast<const CapRecord*>(item);
+        const size_t need = 16 + kRadiotapLen + rec->capLen;
+        if (staged + need > sizeof(stage)) {
+            g_capFile.write(stage, staged);
+            staged = 0;
+        }
+        uint8_t* o = stage + staged;
+        // pcap record header
+        const uint32_t tsSec = rec->tsSec;
+        const uint32_t tsUsec = rec->tsUsec;
+        const uint32_t incl = kRadiotapLen + rec->capLen;
+        const uint32_t orig = kRadiotapLen + rec->origLen;
+        memcpy(o + 0, &tsSec, 4);
+        memcpy(o + 4, &tsUsec, 4);
+        memcpy(o + 8, &incl, 4);
+        memcpy(o + 12, &orig, 4);
+        // radiotap: version 0, len 15, present = Flags | Channel | dBm antenna signal
+        uint8_t* r = o + 16;
+        const uint16_t rtLen = kRadiotapLen;
+        const uint32_t present = (1u << 1) | (1u << 3) | (1u << 5);
+        const uint16_t freq = (rec->channel == 14) ? 2484 : static_cast<uint16_t>(2407 + 5 * rec->channel);
+        const uint16_t chFlags = 0x0080;  // 2 GHz spectrum
+        r[0] = 0;
+        r[1] = 0;
+        memcpy(r + 2, &rtLen, 2);
+        memcpy(r + 4, &present, 4);
+        r[8] = 0;  // flags (FCS stripped)
+        r[9] = 0;  // pad: channel field is 2-byte aligned
+        memcpy(r + 10, &freq, 2);
+        memcpy(r + 12, &chFlags, 2);
+        r[14] = static_cast<uint8_t>(rec->rssi);
+        memcpy(r + kRadiotapLen, rec + 1, rec->capLen);
+        staged += need;
+        budget = (budget > need) ? budget - need : 0;
+        vRingbufferReturnItem(g_capRing, item);
+    }
+    if (staged) g_capFile.write(stage, staged);
+
+    if (!g_capFile.active()) {
+        // Card full or removed: stop the producer and discard what is left.
+        g_capOn = false;
+        size_t sz = 0;
+        while (void* item = xRingbufferReceive(g_capRing, &sz, 0)) vRingbufferReturnItem(g_capRing, item);
+        return;
+    }
+    if (g_capFile.bytes() >= kCapRotateBytes) {
+        g_capFile.close();
+        openCaptureFile();
+    }
+    g_capFile.flushIfDue(nowMs);
+
+    static uint32_t lastReport = 0;
+    if (nowMs - lastReport >= 10000) {
+        lastReport = nowMs;
+        Serial.printf("[bandwatch] %s: %lu frames captured, %lu dropped, %lu KB\n", g_capFile.name(),
+                      (unsigned long)g_capFrames, (unsigned long)g_capDropped,
+                      (unsigned long)(g_capFile.bytes() / 1024));
+    }
+}
+
 void IRAM_ATTR promiscuousCb(void* buf, wifi_promiscuous_pkt_type_t type) {
     if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA && type != WIFI_PKT_CTRL) return;
     const wifi_promiscuous_pkt_t* pkt = reinterpret_cast<const wifi_promiscuous_pkt_t*>(buf);
@@ -162,6 +295,8 @@ void IRAM_ATTR promiscuousCb(void* buf, wifi_promiscuous_pkt_type_t type) {
         }
     }
     portEXIT_CRITICAL_ISR(&g_accumMux);
+
+    captureFrame(pkt);
 }
 
 void resetAccum() {
@@ -313,6 +448,12 @@ void buildUi() {
     methodLabel = make_label(header, "max", c565(CYAN_565));
     lv_obj_align(methodLabel, LV_ALIGN_RIGHT_MID, -2, 0);
 
+    // Red SD-card icon while capturing to the card.
+    sdIcon = make_label(header, LV_SYMBOL_SD_CARD, c565(RED_565));
+    lv_obj_set_style_text_font(sdIcon, &lv_font_montserrat_14, 0);
+    lv_obj_align(sdIcon, LV_ALIGN_RIGHT_MID, -36, 0);
+    lv_obj_add_flag(sdIcon, LV_OBJ_FLAG_HIDDEN);
+
     // Global activity bar (taller to fill vertical space)
     lv_obj_t* globalWrap = lv_obj_create(root);
     lv_obj_set_size(globalWrap, LV_PCT(100), 90);
@@ -437,6 +578,9 @@ void uiTimerCb(lv_timer_t* t) {
     ensureWifiMonitor();
     hopIfNeeded();
     refreshUi();
+    drainCapture(millis());
+    if (g_capOn && g_capFile.active()) lv_obj_clear_flag(sdIcon, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sdIcon, LV_OBJ_FLAG_HIDDEN);
 }
 
 } // namespace
@@ -458,6 +602,15 @@ void Bandwatch_Init(void) {
         rgb.show();
     }
     buildUi();
+    if (openCaptureFile()) {
+        g_capRing = xRingbufferCreate(kCapRingBytes, RINGBUF_TYPE_NOSPLIT);
+        if (g_capRing) {
+            g_capOn = true;
+        } else {
+            Serial.printf("[bandwatch] not enough RAM for the capture buffer\n");
+            g_capFile.close();
+        }
+    }
     lv_timer_create(uiTimerCb, kUiIntervalMs, nullptr);
     ensureWifiMonitor();
     refreshUi();

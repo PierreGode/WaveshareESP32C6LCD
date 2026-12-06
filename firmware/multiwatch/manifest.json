@@ -1,0 +1,16 @@
+{
+  "name": "MultiWatch",
+  "version": "2026.12.06-5e50911",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C6",
+      "parts": [
+        { "path": "bootloader.bin", "offset": 0 },
+        { "path": "partitions.bin", "offset": 32768 },
+        { "path": "boot_app0.bin", "offset": 57344 },
+        { "path": "multiwatch.bin", "offset": 65536 }
+      ]
+    }
+  ]
+}

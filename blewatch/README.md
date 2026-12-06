@@ -98,6 +98,22 @@ This prevents the display from jumping between devices due to RSSI fluctuations.
 | `kRgbPin` | 8 | WS2812 RGB LED pin |
 | `kDeviceStaleMs` | 3500 | Device timeout for "active" status |
 
+## microSD card log
+
+With a FAT32 microSD card inserted, BleWatch writes `/blewatch/ble_NNNN.csv` (a new file every boot) and shows a red SD-card icon in the header.
+
+```
+uptime_s,event,mac,rssi_dbm,name,vendor
+1.000,seen,5A:10:20:30:00:00,-70,,ok
+103.840,vcheck,00:80:E1:12:34:56,-35,Flipper Zero,flagged
+```
+
+- `seen`: first time a device is heard (again after it has been out of range).
+- `vcheck`: result of the VERY CLOSE vendor check.
+- `vendor`: `flagged` if the OUI is in the vulnerable-vendor list.
+
+The device table reuses slots of devices that are out of range. Before this, the table filled up after 64 addresses. Phones rotate their BLE address, so in a busy place BleWatch would stop seeing new devices after a few minutes.
+
 ## Build / Flash (Arduino IDE)
 https://www.waveshare.com/wiki/ESP32-C6-LCD-1.47
 1. Select the **ESP32-C6** board profile.
